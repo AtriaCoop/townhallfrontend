@@ -1,0 +1,1 @@
+export const USER_MENTION_REGEX = /@([a-zA-Z0-9._%+-]*$)/
