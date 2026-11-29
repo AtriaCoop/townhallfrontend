@@ -95,6 +95,12 @@
   background: var(--bg-hover);
 }
 
+.message {
+  padding: $spacing-2 $spacing-3;
+  color: var(--text-muted);
+  @include body-2;
+}
+
 .avatar {
   width: 32px;
   height: 32px;

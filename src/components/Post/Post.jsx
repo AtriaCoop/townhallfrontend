@@ -6,6 +6,7 @@ import LikeModal from "@/components/LikeModal/LikeModal";
 import TagCreationField from "@/components/TagCreationField/TagCreationField";
 import Tag from "@/components/Tag/Tag";
 import { getCookie } from "@/utils/authHelpers";
+import PostMentionInput from "@/components/PostMentionInput/PostMentionInput";
 import InlineComments from "@/components/InlineComments/InlineComments";
 import ReactionPicker from "../ReactionPicker/ReactionPicker";
 import { updatePost, addPostImages, deletePostImage } from "@/api/post";
@@ -277,11 +278,13 @@ export default function Post({
               </div>
 
               <div className={styles.editModalBody}>
-                <textarea
+                <PostMentionInput
+                  initialValue={editText}
+                  value={editText}
+                  onChange={setEditText}
                   className={styles.editTextArea}
                   placeholder="What's on your mind?"
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
+                  expanded
                 />
 
                 {/* Imge Preview in the Edit Post Modal */}

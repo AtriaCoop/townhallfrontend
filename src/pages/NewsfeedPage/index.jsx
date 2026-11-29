@@ -321,7 +321,6 @@ export default function NewsfeedPage() {
             />
             <PostMentionInput
               ref={postMentionInputRef}
-              members={members}
               value={postText}
               onChange={setPostText}
               onFocus={handleTextareaFocus}

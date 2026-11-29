@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { fetchMentions } from "@/api/user";
+import useDebounce from "@/hooks/useDebounce";
 import styles from "./PostMentionInput.module.scss";
 
 const MAX_MENTION_RESULTS = 8;
@@ -58,17 +60,35 @@ function getMentionOffsets(element, mention) {
 }
 
 const PostMentionInput = forwardRef(function PostMentionInput(
-  { members, value, onChange, onFocus, expanded, maxLength },
+  {
+    value,
+    initialValue = "",
+    onChange,
+    onFocus,
+    expanded,
+    maxLength,
+    className = "",
+    placeholder = "What's on your mind?",
+  },
   ref,
 ) {
   const inputRef = useRef(null);
   const triggerRangeRef = useRef(null);
   const selectedMentionRef = useRef(null);
+  const initializedRef = useRef(false);
   const previousValueRef = useRef(value);
   const [mentionQuery, setMentionQuery] = useState(null);
+  const [mentionResults, setMentionResults] = useState([]);
+  const [isLoadingMentions, setIsLoadingMentions] = useState(false);
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
+  const debouncedMentionQuery = useDebounce(mentionQuery, 300);
 
   useEffect(() => {
+    if (!initializedRef.current && inputRef.current) {
+      inputRef.current.textContent = initialValue;
+      initializedRef.current = true;
+    }
+
     if (value === "" && previousValueRef.current !== "" && inputRef.current) {
       inputRef.current.replaceChildren();
       triggerRangeRef.current = null;
@@ -78,20 +98,37 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     previousValueRef.current = value;
   }, [value]);
 
-  const mentionResults =
-    mentionQuery === null
-      ? []
-      : members
-          .filter(
-            (member) =>
-              member?.full_name &&
-              (mentionQuery
-                ? member.full_name
-                    .toLowerCase()
-                    .includes(mentionQuery.trim().toLowerCase())
-                : true),
-          )
-          .slice(0, MAX_MENTION_RESULTS);
+  useEffect(() => {
+    if (mentionQuery === null) {
+      setMentionResults([]);
+      setIsLoadingMentions(false);
+      return undefined;
+    }
+
+    if (mentionQuery !== debouncedMentionQuery) {
+      setMentionResults([]);
+      setIsLoadingMentions(true);
+      return undefined;
+    }
+
+    let isCurrentRequest = true;
+    setMentionResults([]);
+    setIsLoadingMentions(true);
+
+    fetchMentions(debouncedMentionQuery)
+      .then((results) => {
+        if (isCurrentRequest) {
+          setMentionResults(results.slice(0, MAX_MENTION_RESULTS));
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest) setIsLoadingMentions(false);
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [mentionQuery, debouncedMentionQuery]);
 
   function updateMentionQuery(element) {
     const caretOffset = getCaretOffset(element);
@@ -302,16 +339,18 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     <div className={styles.inputWrapper}>
       <div
         ref={inputRef}
-        className={`${styles.input} ${expanded ? styles.inputExpanded : ""} ${value.length > maxLength ? styles.inputError : ""}`}
+        className={`${styles.input} ${className} ${expanded ? styles.inputExpanded : ""} ${maxLength && value.length > maxLength ? styles.inputError : ""}`}
         contentEditable
         suppressContentEditableWarning
         role="textbox"
         aria-label="Post content"
         aria-multiline="true"
         aria-autocomplete="list"
-        aria-expanded={mentionQuery !== null && mentionResults.length > 0}
+        aria-expanded={
+          mentionQuery !== null && (isLoadingMentions || mentionResults.length > 0)
+        }
         aria-controls="post-mention-suggestions"
-        data-placeholder="What's on your mind?"
+        data-placeholder={placeholder}
         onInput={handleInput}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
@@ -324,36 +363,42 @@ const PostMentionInput = forwardRef(function PostMentionInput(
           selectedMentionRef.current = null;
         }}
       />
-      {mentionQuery !== null && mentionResults.length > 0 && (
+      {mentionQuery !== null && (isLoadingMentions || mentionResults.length > 0) && (
         <ul
           id="post-mention-suggestions"
           className={styles.suggestions}
           role="listbox"
           aria-label="People to mention"
         >
-          {mentionResults.map((member, index) => (
-            <li key={member.id}>
-              <button
-                type="button"
-                className={`${styles.option} ${index === activeMentionIndex ? styles.optionActive : ""}`}
-                role="option"
-                aria-selected={index === activeMentionIndex}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleMentionSelect(member)}
-              >
-                <img
-                  src={member.profile_image || "/assets/ProfileImage.jpg"}
-                  alt=""
-                  className={styles.avatar}
-                  onError={(event) => {
-                    event.currentTarget.onerror = null;
-                    event.currentTarget.src = "/assets/ProfileImage.jpg";
-                  }}
-                />
-                <span>{member.full_name}</span>
-              </button>
-            </li>
-          ))}
+          {isLoadingMentions ? (
+            <li className={styles.message} role="status">Searching people...</li>
+          ) : mentionResults.length > 0 ? (
+            mentionResults.map((member, index) => (
+              <li key={member.id}>
+                <button
+                  type="button"
+                  className={`${styles.option} ${index === activeMentionIndex ? styles.optionActive : ""}`}
+                  role="option"
+                  aria-selected={index === activeMentionIndex}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => handleMentionSelect(member)}
+                >
+                  <img
+                    src={member.profile_image || "/assets/ProfileImage.jpg"}
+                    alt=""
+                    className={styles.avatar}
+                    onError={(event) => {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = "/assets/ProfileImage.jpg";
+                    }}
+                  />
+                  <span>{member.full_name}</span>
+                </button>
+              </li>
+            ))
+          ) : (
+            <li className={styles.message} role="status">No people found.</li>
+          )}
         </ul>
       )}
     </div>
