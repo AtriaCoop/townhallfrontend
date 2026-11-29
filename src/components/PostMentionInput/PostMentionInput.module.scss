@@ -1,0 +1,104 @@
+@use '@/styles/variables' as *;
+@use '@/styles/mixins' as *;
+
+.inputWrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: $spacing-2 $spacing-3;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background-color: var(--input-bg, var(--bg-secondary));
+  border: 1px solid var(--border-default);
+  border-radius: $radius-md;
+  color: var(--text-primary);
+  font-family: $font-family-body;
+  font-size: $font-size-base;
+  @include transition-colors;
+
+  &:empty::before {
+    color: var(--text-muted);
+    content: attr(data-placeholder);
+    pointer-events: none;
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba($primary-500, 0.1);
+  }
+}
+
+.inputExpanded {
+  min-height: 72px;
+}
+
+.inputError {
+  border-color: $error-500;
+
+  &:focus {
+    box-shadow: 0 0 0 3px rgba($error-500, 0.1);
+  }
+}
+
+.mention {
+  color: $primary-700;
+  font-weight: $font-weight-medium;
+}
+
+.suggestions {
+  position: absolute;
+  top: calc(100% + #{$spacing-1});
+  left: 0;
+  z-index: $z-dropdown;
+  width: min(100%, 320px);
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: $spacing-1;
+  list-style: none;
+  background: var(--card-bg);
+  border: 1px solid var(--border-default);
+  border-radius: $radius-md;
+  box-shadow: $shadow-lg;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: $spacing-2;
+  width: 100%;
+  min-height: 44px;
+  padding: $spacing-2;
+  color: var(--text-primary);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  @include transition-colors;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+  }
+}
+
+.optionActive {
+  background: var(--bg-hover);
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: $radius-full;
+  object-fit: cover;
+}

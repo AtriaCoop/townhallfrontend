@@ -7,6 +7,7 @@ import { BASE_URL } from "@/constants/api";
 import { createPost } from "@/api/post";
 import { fetchAllEvents } from "@/api/event";
 import Post from "@/components/Post/Post";
+import PostMentionInput from "@/components/PostMentionInput/PostMentionInput";
 import PostSkeleton from "@/components/PostSkeleton/PostSkeleton";
 import EmojiPickerButton from "@/components/EmojiPickerButton/EmojiPickerButton";
 import TagCreationField from '@/components/TagCreationField/TagCreationField';
@@ -21,7 +22,6 @@ import PrivacyModal from '@/components/PrivacyModal/PrivacyModal';
 const POSTS_PER_PAGE = 10;
 const MAX_POST_LEN = 1000;
 const MAX_IMAGES = 10;
-const MAX_MENTION_RESULTS = 8;
 
 export default function NewsfeedPage() {
   const router = useRouter();
@@ -47,11 +47,8 @@ export default function NewsfeedPage() {
   const [tags, setTags] = useState([]);
   const [tagErrorText, setTagErrorText] = useState("");
   const [postAnonymously, setPostAnonymously] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState(null);
-  const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const postImageRef = useRef(null);
-  const textareaRef = useRef(null);
-  const mentionRangeRef = useRef(null);
+  const postMentionInputRef = useRef(null);
   const loadTrendingTags = async () => {
     try {
       const res = await authenticatedFetch(`${BASE_URL}/post/tags/trending/?limit=10`);
@@ -250,8 +247,6 @@ export default function NewsfeedPage() {
       setPostError("");
       setPostAnonymously(false);
       setIsComposing(false);
-      setMentionQuery(null);
-      mentionRangeRef.current = null;
     } catch (err) {
       console.error(err);
       setPostError("Failed to create post. Please try again.");
@@ -273,8 +268,6 @@ export default function NewsfeedPage() {
     setTagErrorText('');
     setIsComposing(false);
     setPostAnonymously(false);
-    setMentionQuery(null);
-    mentionRangeRef.current = null;
   };
 
   const handleSort = (sortValue) => {
@@ -310,84 +303,6 @@ export default function NewsfeedPage() {
     );
   }
 
-  const mentionResults = mentionQuery === null
-    ? []
-    : members
-      .filter((member) => {
-        if (!member?.full_name) return false;
-        return mentionQuery
-          ? member.full_name.toLowerCase().includes(mentionQuery.trim().toLowerCase())
-          : true;
-      })
-      .slice(0, MAX_MENTION_RESULTS);
-
-  function handleTextChange(e) {
-    const text = e.target.value;
-    const cursor = e.target.selectionStart;
-    const beforeCursor = text.slice(0, cursor);
-    const match = beforeCursor.match(/(?:^|\s)@([^\n@]*)$/);
-    const query = match?.[1];
-
-    setPostText(text);
-    setActiveMentionIndex(0);
-
-    if (query === undefined || query.startsWith(" ")) {
-      mentionRangeRef.current = null;
-      setMentionQuery(null);
-      return;
-    }
-
-    mentionRangeRef.current = {
-      start: cursor - query.length - 1,
-      end: cursor,
-    };
-    setMentionQuery(query.trim());
-  }
-
-  function handleMentionSelect(member) {
-    const mentionRange = mentionRangeRef.current;
-    const textarea = textareaRef.current;
-    if (!mentionRange || !textarea) return;
-
-    const mentionText = `@${member.full_name}`;
-    const nextText =
-      postText.slice(0, mentionRange.start) +
-      mentionText +
-      " " +
-      postText.slice(mentionRange.end);
-    const nextCursor = mentionRange.start + mentionText.length + 1;
-
-    setPostText(nextText);
-    mentionRangeRef.current = null;
-    setMentionQuery(null);
-    setActiveMentionIndex(0);
-
-    requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(nextCursor, nextCursor);
-    });
-  }
-
-  function handlePostTextKeyDown(e) {
-    if (mentionQuery === null || mentionResults.length === 0) return;
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveMentionIndex((index) => (index + 1) % mentionResults.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveMentionIndex(
-        (index) => (index - 1 + mentionResults.length) % mentionResults.length,
-      );
-    } else if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleMentionSelect(mentionResults[activeMentionIndex]);
-    } else if (e.key === "Escape") {
-      setMentionQuery(null);
-      mentionRangeRef.current = null;
-    }
-  }
-
   return (
     <div className={styles.newsfeed}>
       {/* Main Feed Section */}
@@ -404,57 +319,15 @@ export default function NewsfeedPage() {
                 e.target.src = '/assets/ProfileImage.jpg';
               }}
             />
-            <div className={styles.createPostInputWrapper}>
-              <textarea
-                ref={textareaRef}
-                className={`${styles.createPostInput} ${postText.length > MAX_POST_LEN ? styles.createPostInputError : ""}`}
-                placeholder="What's on your mind?"
-                value={postText}
-                onChange={handleTextChange}
-                onKeyDown={handlePostTextKeyDown}
-                onFocus={handleTextareaFocus}
-                onBlur={() => {
-                  setMentionQuery(null);
-                  mentionRangeRef.current = null;
-                }}
-                rows={isComposing ? 3 : 1}
-                aria-autocomplete="list"
-                aria-expanded={mentionQuery !== null && mentionResults.length > 0}
-                aria-controls="post-mention-suggestions"
-              />
-              {mentionQuery !== null && mentionResults.length > 0 && (
-                <ul
-                  id="post-mention-suggestions"
-                  className={styles.postMentionSuggestions}
-                  role="listbox"
-                  aria-label="People to mention"
-                >
-                  {mentionResults.map((member, index) => (
-                    <li key={member.id}>
-                      <button
-                        type="button"
-                        className={`${styles.postMentionOption} ${index === activeMentionIndex ? styles.postMentionOptionActive : ""}`}
-                        role="option"
-                        aria-selected={index === activeMentionIndex}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => handleMentionSelect(member)}
-                      >
-                        <img
-                          src={member.profile_image || "/assets/ProfileImage.jpg"}
-                          alt=""
-                          className={styles.postMentionAvatar}
-                          onError={(event) => {
-                            event.currentTarget.onerror = null;
-                            event.currentTarget.src = "/assets/ProfileImage.jpg";
-                          }}
-                        />
-                        <span>{member.full_name}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <PostMentionInput
+              ref={postMentionInputRef}
+              members={members}
+              value={postText}
+              onChange={setPostText}
+              onFocus={handleTextareaFocus}
+              expanded={isComposing}
+              maxLength={MAX_POST_LEN}
+            />
           </div>
 
           {/* Image Previews */}
@@ -500,7 +373,7 @@ export default function NewsfeedPage() {
           {/* Action Bar */}
           <div className={styles.createPostActions}>
             <div className={styles.createPostToolbar}>
-              <EmojiPickerButton onSelect={(emoji) => setPostText(prev => prev + emoji)} placement="bottom" />
+              <EmojiPickerButton onSelect={(emoji) => postMentionInputRef.current?.insertText(emoji)} placement="bottom" />
               <button
                 className={styles.toolbarButton}
                 onClick={() => postImageRef.current.click()}
