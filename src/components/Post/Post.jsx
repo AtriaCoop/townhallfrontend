@@ -6,6 +6,7 @@ import LikeModal from "@/components/LikeModal/LikeModal";
 import TagCreationField from "@/components/TagCreationField/TagCreationField";
 import Tag from "@/components/Tag/Tag";
 import { getCookie } from "@/utils/authHelpers";
+import PostMentionInput from "@/components/PostMentionInput/PostMentionInput";
 import InlineComments from "@/components/InlineComments/InlineComments";
 import ReactionPicker from "../ReactionPicker/ReactionPicker";
 import { updatePost, addPostImages, deletePostImage } from "@/api/post";
@@ -46,6 +47,7 @@ export default function Post({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editText, setEditText] = useState(content.join("\n"));
+  const [editMentionedUserIds, setEditMentionedUserIds] = useState(undefined);
   const [keptImages, setKeptImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
   const [showComments, setShowComments] = useState(false);
@@ -63,7 +65,11 @@ export default function Post({
     setIsUpdating(true);
     try {
       // updatePost only deal with text edits, not image edits (due to backend setting)
-      await updatePost(postId, { content: editText, tags: editTags });
+      await updatePost(postId, {
+        content: editText,
+        tags: editTags,
+        mentionedUserIds: editMentionedUserIds,
+      });
 
       // delete images
       const keptIds = new Set(keptImages.map((img) => img.id));
@@ -150,6 +156,7 @@ export default function Post({
     if (showEditModal) {
       setKeptImages([...postImages]);
       setNewImages([]);
+      setEditMentionedUserIds(undefined);
     }
   }, [showEditModal]);
 
@@ -277,11 +284,14 @@ export default function Post({
               </div>
 
               <div className={styles.editModalBody}>
-                <textarea
+                <PostMentionInput
+                  initialValue={editText}
+                  value={editText}
+                  onChange={setEditText}
+                  onMentionedUserIdsChange={setEditMentionedUserIds}
                   className={styles.editTextArea}
                   placeholder="What's on your mind?"
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
+                  expanded
                 />
 
                 {/* Imge Preview in the Edit Post Modal */}

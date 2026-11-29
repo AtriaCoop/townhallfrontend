@@ -3,7 +3,7 @@ import { BASE_URL } from '@/constants/api';
 
 export const fetchMentions = async (query) => {
     try {
-        const response = await authenticatedFetch(`${BASE_URL}/user/mention?query=${query}`)
+        const response = await authenticatedFetch(`${BASE_URL}/user/mention?query=${encodeURIComponent(query)}`)
         const results = await response.json()
         if (!response.ok){
             throw new Error(results.message || "Error fetching mentions")
