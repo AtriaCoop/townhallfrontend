@@ -43,6 +43,12 @@
   }
 }
 
+.createPostInputWrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
 .createPostAvatar {
   @include avatar($avatar-md);
   flex-shrink: 0;
@@ -50,6 +56,8 @@
 }
 
 .createPostInput {
+  display: block;
+  width: 100%;
   flex: 1;
   min-height: 40px;
   padding: $spacing-2 $spacing-3;
@@ -71,6 +79,57 @@
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba($primary-500, 0.1);
   }
+}
+
+.postMentionSuggestions {
+  position: absolute;
+  top: calc(100% + #{$spacing-1});
+  left: 0;
+  z-index: $z-dropdown;
+  width: min(100%, 320px);
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: $spacing-1;
+  list-style: none;
+  background: var(--card-bg);
+  border: 1px solid var(--border-default);
+  border-radius: $radius-md;
+  box-shadow: $shadow-lg;
+}
+
+.postMentionOption {
+  display: flex;
+  align-items: center;
+  gap: $spacing-2;
+  width: 100%;
+  min-height: 44px;
+  padding: $spacing-2;
+  color: var(--text-primary);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  @include transition-colors;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+  }
+}
+
+.postMentionOptionActive {
+  background: var(--bg-hover);
+}
+
+.postMentionAvatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: $radius-full;
+  object-fit: cover;
 }
 
 .createPostInputError {
