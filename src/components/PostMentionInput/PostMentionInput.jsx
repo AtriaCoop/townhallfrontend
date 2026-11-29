@@ -6,13 +6,25 @@ import {
   useState,
 } from "react";
 import { fetchMentions } from "@/api/user";
+import {
+  CARRIAGE_RETURN_REGEX,
+  MENTION_QUERY_REGEX,
+  NAME_WORD_START_REGEX,
+  OPTIONAL_SINGLE_WHITESPACE_REGEX,
+} from "@/constants/userMention";
 import useDebounce from "@/hooks/useDebounce";
 import styles from "./PostMentionInput.module.scss";
 
 const MAX_MENTION_RESULTS = 8;
 
 function getPlainText(element) {
-  return (element.innerText || "").replace(/\r/g, "");
+  return (element.innerText || "").replace(CARRIAGE_RETURN_REGEX, "");
+}
+
+function capitalizeFullName(fullName) {
+  return fullName
+    .toLocaleLowerCase()
+    .replace(NAME_WORD_START_REGEX, (character) => character.toLocaleUpperCase());
 }
 
 function getCaretOffset(element) {
@@ -148,7 +160,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     if (caretOffset === null) return;
 
     const textBeforeCaret = getPlainText(element).slice(0, caretOffset);
-    const match = textBeforeCaret.match(/(?:^|\s)@([^\n@]*)$/);
+    const match = textBeforeCaret.match(MENTION_QUERY_REGEX);
     const query = match?.[1];
 
     setActiveMentionIndex(0);
@@ -224,7 +236,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     mention.className = styles.mention;
     mention.dataset.mentionId = String(member.id);
     mention.contentEditable = "false";
-    mention.textContent = `@${member.full_name}`;
+    mention.textContent = `@${capitalizeFullName(member.full_name)}`;
 
     const trailingSpace = document.createTextNode(" ");
     range.insertNode(mention);
@@ -313,7 +325,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
       const precedingMention = mentions.find((mention) => {
         const [, mentionEnd] = getMentionOffsets(element, mention);
         const between = text.slice(mentionEnd, caretOffset);
-        return mentionEnd <= caretOffset && /^\s{0,1}$/.test(between);
+        return mentionEnd <= caretOffset && OPTIONAL_SINGLE_WHITESPACE_REGEX.test(between);
       });
 
       if (precedingMention) {
