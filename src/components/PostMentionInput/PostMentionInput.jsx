@@ -64,6 +64,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     value,
     initialValue = "",
     onChange,
+    onMentionedUserIdsChange,
     onFocus,
     expanded,
     maxLength,
@@ -83,6 +84,17 @@ const PostMentionInput = forwardRef(function PostMentionInput(
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const debouncedMentionQuery = useDebounce(mentionQuery, 300);
 
+  function syncMentionedUserIds(element) {
+    const mentionedUserIds = Array.from(
+      new Set(
+        Array.from(element.querySelectorAll("[data-mention-id]"))
+          .map((mention) => Number(mention.dataset.mentionId))
+          .filter(Number.isInteger),
+      ),
+    );
+    onMentionedUserIdsChange?.(mentionedUserIds);
+  }
+
   useEffect(() => {
     if (!initializedRef.current && inputRef.current) {
       inputRef.current.textContent = initialValue;
@@ -94,9 +106,10 @@ const PostMentionInput = forwardRef(function PostMentionInput(
       triggerRangeRef.current = null;
       selectedMentionRef.current = null;
       setMentionQuery(null);
+      onMentionedUserIdsChange?.([]);
     }
     previousValueRef.current = value;
-  }, [value]);
+  }, [value, onMentionedUserIdsChange]);
 
   useEffect(() => {
     if (mentionQuery === null) {
@@ -163,6 +176,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     }
 
     onChange(text);
+    syncMentionedUserIds(element);
     updateMentionQuery(element);
   }
 
@@ -190,6 +204,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     }
     selectedMentionRef.current = null;
     onChange(getPlainText(element));
+    syncMentionedUserIds(element);
     updateMentionQuery(element);
   }
 
@@ -228,6 +243,7 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     setActiveMentionIndex(0);
     element.focus();
     onChange(getPlainText(element));
+    syncMentionedUserIds(element);
   }
 
   function removeSelectedMention() {
@@ -259,7 +275,10 @@ const PostMentionInput = forwardRef(function PostMentionInput(
     selectedMentionRef.current = null;
 
     const element = inputRef.current;
-    if (element) onChange(getPlainText(element));
+    if (element) {
+      onChange(getPlainText(element));
+      syncMentionedUserIds(element);
+    }
     return true;
   }
 

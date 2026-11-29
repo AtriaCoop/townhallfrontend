@@ -47,6 +47,7 @@ export default function NewsfeedPage() {
   const [tags, setTags] = useState([]);
   const [tagErrorText, setTagErrorText] = useState("");
   const [postAnonymously, setPostAnonymously] = useState(false);
+  const [mentionedUserIds, setMentionedUserIds] = useState([]);
   const postImageRef = useRef(null);
   const postMentionInputRef = useRef(null);
   const loadTrendingTags = async () => {
@@ -214,7 +215,13 @@ export default function NewsfeedPage() {
 
     setIsPosting(true);
     try {
-      const data = await createPost({ content: postText, images: postImages, tags: tags, anonymous: postAnonymously });
+      const data = await createPost({
+        content: postText,
+        images: postImages,
+        tags,
+        anonymous: postAnonymously,
+        mentionedUserIds,
+      });
       const newPost = {
         id: data.post.id,
         userId: data.post.user.id,
@@ -246,6 +253,7 @@ export default function NewsfeedPage() {
       setPostImages([]);
       setPostError("");
       setPostAnonymously(false);
+      setMentionedUserIds([]);
       setIsComposing(false);
     } catch (err) {
       console.error(err);
@@ -268,6 +276,7 @@ export default function NewsfeedPage() {
     setTagErrorText('');
     setIsComposing(false);
     setPostAnonymously(false);
+    setMentionedUserIds([]);
   };
 
   const handleSort = (sortValue) => {
@@ -323,6 +332,7 @@ export default function NewsfeedPage() {
               ref={postMentionInputRef}
               value={postText}
               onChange={setPostText}
+              onMentionedUserIdsChange={setMentionedUserIds}
               onFocus={handleTextareaFocus}
               expanded={isComposing}
               maxLength={MAX_POST_LEN}
