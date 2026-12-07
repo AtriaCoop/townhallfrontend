@@ -5,6 +5,7 @@ import { fetchAllEvents, createEvent, participateInEvent, unenrollFromEvent, upd
 import { getStoredUser } from "@/utils/getStoredUser";
 import { authenticatedFetch } from "@/utils/authHelpers";
 import { BASE_URL } from "@/constants/api";
+import { EVENT_START_TIME_REGEX } from "@/constants/events";
 import styles from "./EventsPage.module.scss";
 
 export default function EventsPage() {
@@ -87,7 +88,7 @@ export default function EventsPage() {
   };
 
   const getEventStartMinutes = (time) => {
-    const match = time?.match(/^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    const match = time?.match(EVENT_START_TIME_REGEX);
     if (!match) return Number.MAX_SAFE_INTEGER;
 
     let hours = Number(match[1]);
