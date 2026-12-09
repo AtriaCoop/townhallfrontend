@@ -135,6 +135,14 @@ export default function Post({
     setShowComments((prev) => !prev);
   };
 
+  const handleEditClick = () => {
+    setEditText(content.join("\n"));
+    setEditTags([...tags]);
+    setTag("");
+    setTagErrorText("");
+    setShowEditModal(true);
+  };
+
   // Handle outside click to close edit/delete modal
   useEffect(() => {
     function handleClickOutside(e) {
@@ -248,7 +256,7 @@ export default function Post({
           <div className={styles.optionsMenu} ref={optionsRef}>
             {isMyOwnPost ? (
               <>
-                <button onClick={() => setShowEditModal(true)}>Edit</button>
+                <button onClick={handleEditClick}>Edit</button>
                 <button onClick={() => setShowDeleteModal(true)}>Delete</button>
               </>
             ) : (
