@@ -1,0 +1,1 @@
+export const EVENT_START_TIME_REGEX = /^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i;
