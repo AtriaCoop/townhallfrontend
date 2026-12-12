@@ -1,7 +1,10 @@
 import { authenticatedFetch } from '@/utils/authHelpers';
 import { BASE_URL } from '@/constants/api';
 
-export async function updatePost(postId, { content, pinned, tags = [] }) {
+export async function updatePost(
+	postId,
+	{ content, pinned, tags = [], mentionedUserIds },
+) {
 	const formData = new FormData();
 
 	if (content !== undefined) formData.append("content", content);
@@ -9,6 +12,9 @@ export async function updatePost(postId, { content, pinned, tags = [] }) {
 
 	tags.forEach((tag) => {
 		formData.append("tags", tag);
+	});
+	mentionedUserIds?.forEach((userId) => {
+		formData.append("mentioned_user_ids", String(userId));
 	});
 
 	const response = await authenticatedFetch(`${process.env.NEXT_PUBLIC_API_BASE}/post/${postId}/`, {
@@ -24,7 +30,14 @@ export async function updatePost(postId, { content, pinned, tags = [] }) {
 	return await response.json();
 }
 
-export async function createPost({ content, images = [], pinned, tags = [], anonymous }) {
+export async function createPost({
+	content,
+	images = [],
+	pinned,
+	tags = [],
+	anonymous,
+	mentionedUserIds = [],
+}) {
 	const formData = new FormData();
 	formData.append("content", content)
 	images.forEach((img) => formData.append("images", img));
@@ -33,6 +46,9 @@ export async function createPost({ content, images = [], pinned, tags = [], anon
 
 	tags.forEach((tag) => {
 		formData.append("tags", tag);
+	});
+	mentionedUserIds.forEach((userId) => {
+		formData.append("mentioned_user_ids", String(userId));
 	});
 
 	const response = await authenticatedFetch(`${BASE_URL}/post/`, {
