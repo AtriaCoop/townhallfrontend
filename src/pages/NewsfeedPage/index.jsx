@@ -23,13 +23,9 @@ const POSTS_PER_PAGE = 10;
 const MAX_POST_LEN = 1000;
 const MAX_IMAGES = 10;
 
-function getMentionedUserIds(post) {
-  const mentionedUsers = post.mentioned_user_ids ?? post.mentioned_users ?? [];
-  const users = Array.isArray(mentionedUsers) ? mentionedUsers : [mentionedUsers];
-
-  return users
-    .map((user) => Number(typeof user === "object" ? user?.id : user))
-    .filter(Number.isInteger);
+function getMentionedUsers(post) {
+  const mentionedUsers = post.mentioned_users ?? [];
+  return Array.isArray(mentionedUsers) ? mentionedUsers : [mentionedUsers];
 }
 
 export default function NewsfeedPage() {
@@ -166,7 +162,7 @@ export default function NewsfeedPage() {
             comments: p.comments || [],
             reactions: p.reactions || {},
             tags: p.tags || [],
-            mentionedUserIds: getMentionedUserIds(p),
+            mentionedUsers: getMentionedUsers(p),
             anonymous: !!p.anonymous,
           }));
 
@@ -244,7 +240,9 @@ export default function NewsfeedPage() {
         content: [data.post.content],
         postImages: data.post.images || [],
         tags: data.post.tags || [],
-        mentionedUserIds: [...mentionedUserIds],
+        mentionedUsers: data.post.mentioned_users || members
+          .filter((member) => mentionedUserIds.includes(Number(member.id)))
+          .map(({ id, full_name }) => ({ id, full_name })),
         links: [],
         comments: data.post.comments || [],
         reactions: data.post.reactions || {},
@@ -489,7 +487,7 @@ export default function NewsfeedPage() {
                 organization={post.organization}
                 date={post.date}
                 content={post.content}
-                mentionedUserIds={post.mentionedUserIds}
+                mentionedUsers={post.mentionedUsers}
                 members={members}
                 isVerified={post.isVerified}
                 postImages={post.postImages}

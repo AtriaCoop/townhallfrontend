@@ -71,10 +71,53 @@ function getMentionOffsets(element, mention) {
   return [before.toString().length, after.toString().length];
 }
 
+function initializeMentionContent(element, text, mentionedUsers) {
+  const users = mentionedUsers.filter(
+    (user) => user?.id != null && user.full_name,
+  );
+  if (users.length === 0) {
+    element.textContent = text;
+    return;
+  }
+
+  const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mentionPattern = new RegExp(
+    `(^|\\s)@(${users
+      .map((user) => escapeRegex(user.full_name))
+      .sort((a, b) => b.length - a.length)
+      .join("|")})(?=$|[\\s.,!?;:)\\]}])`,
+    "giu",
+  );
+  const fragment = document.createDocumentFragment();
+  let textOffset = 0;
+
+  for (const match of text.matchAll(mentionPattern)) {
+    const mentionStart = match.index + match[1].length;
+    const mentionEnd = match.index + match[0].length;
+    const user = users.find(
+      (candidate) =>
+        candidate.full_name.toLocaleLowerCase() === match[2].toLocaleLowerCase(),
+    );
+
+    fragment.append(document.createTextNode(text.slice(textOffset, mentionStart)));
+    const mention = document.createElement("span");
+    mention.className = styles.mention;
+    mention.dataset.mentionId = String(user.id);
+    mention.contentEditable = "false";
+    mention.textContent = `@${match[2]}`;
+    fragment.append(mention);
+    textOffset = mentionEnd;
+  }
+
+  fragment.append(document.createTextNode(text.slice(textOffset)));
+  element.replaceChildren(fragment);
+}
+
 const PostMentionInput = forwardRef(function PostMentionInput(
   {
     value,
     initialValue = "",
+    initialMentionedUsers = [],
     onChange,
     onMentionedUserIdsChange,
     onFocus,
@@ -109,7 +152,11 @@ const PostMentionInput = forwardRef(function PostMentionInput(
 
   useEffect(() => {
     if (!initializedRef.current && inputRef.current) {
-      inputRef.current.textContent = initialValue;
+      initializeMentionContent(
+        inputRef.current,
+        initialValue,
+        initialMentionedUsers,
+      );
       initializedRef.current = true;
     }
 

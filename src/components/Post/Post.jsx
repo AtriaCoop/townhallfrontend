@@ -23,7 +23,7 @@ export default function Post({
   date,
   isVerified,
   content,
-  mentionedUserIds = [],
+  mentionedUsers = [],
   members = [],
   postImages = [],
   links,
@@ -62,13 +62,12 @@ export default function Post({
 
   const isMyOwnPost = userId === currentUserId;
   const hideAuthorDetails = anonymous && !isMyOwnPost;
-  const mentionedUsers = members.filter(
-    (member) =>
-      mentionedUserIds.includes(Number(member.id)) && member.full_name,
+  const selectedMentionUsers = mentionedUsers.filter(
+    (member) => member?.id != null && member.full_name,
   );
-  const mentionPattern = mentionedUsers.length
+  const mentionPattern = selectedMentionUsers.length
     ? new RegExp(
-        `(^|\\s)@(${mentionedUsers
+        `(^|\\s)@(${selectedMentionUsers
           .map((member) => member.full_name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
           .sort((a, b) => b.length - a.length)
           .join("|")})(?=$|[\\s.,!?;:)\\]}])`,
@@ -102,8 +101,10 @@ export default function Post({
       const matchStart = match.index;
       const mentionStart = matchStart + match[1].length;
       const mentionEnd = matchStart + match[0].length;
-      const user = mentionedUsers.find(
-        (member) => member.full_name.toLocaleLowerCase() === match[2].toLocaleLowerCase(),
+      const user = selectedMentionUsers.find(
+        (member) =>
+          member.id != null &&
+          member.full_name?.toLocaleLowerCase() === match[2].toLocaleLowerCase(),
       );
 
       parts.push(...renderLinks(text.slice(textOffset, matchStart), `text-${matchStart}`));
@@ -128,12 +129,24 @@ export default function Post({
   async function handleUpdatePost() {
     setIsUpdating(true);
     try {
-      // updatePost only deal with text edits, not image edits (due to backend setting)
-      await updatePost(postId, {
+      // Image changes are handled separately from the post update.
+      const updateResult = await updatePost(postId, {
         content: editText,
         tags: editTags,
         mentionedUserIds: editMentionedUserIds,
       });
+      const responseMentionedUsers =
+        updateResult?.post?.mentioned_users ?? updateResult?.mentioned_users;
+      const updatedMentionedUsers = Array.isArray(responseMentionedUsers)
+        ? responseMentionedUsers
+        : editMentionedUserIds === undefined
+          ? mentionedUsers
+          : editMentionedUserIds
+              .map((id) =>
+                members.find((member) => Number(member.id) === Number(id)) ||
+                mentionedUsers.find((member) => Number(member.id) === Number(id)),
+              )
+              .filter(Boolean);
 
       // delete images
       const keptIds = new Set(keptImages.map((img) => img.id));
@@ -160,8 +173,7 @@ export default function Post({
                 content: [editText],
                 tags: editTags,
                 postImages: finalImages,
-                mentionedUserIds:
-                  editMentionedUserIds ?? prevPost.mentionedUserIds,
+                mentionedUsers: updatedMentionedUsers,
               }
             : prevPost,
         ),
@@ -365,6 +377,7 @@ export default function Post({
               <div className={styles.editModalBody}>
                 <PostMentionInput
                   initialValue={editText}
+                  initialMentionedUsers={mentionedUsers}
                   value={editText}
                   onChange={setEditText}
                   onMentionedUserIdsChange={setEditMentionedUserIds}
