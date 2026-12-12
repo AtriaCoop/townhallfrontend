@@ -23,6 +23,8 @@ export default function Post({
   date,
   isVerified,
   content,
+  mentionedUserIds = [],
+  members = [],
   postImages = [],
   links,
   comments,
@@ -60,6 +62,68 @@ export default function Post({
 
   const isMyOwnPost = userId === currentUserId;
   const hideAuthorDetails = anonymous && !isMyOwnPost;
+  const mentionedUsers = members.filter(
+    (member) =>
+      mentionedUserIds.includes(Number(member.id)) && member.full_name,
+  );
+  const mentionPattern = mentionedUsers.length
+    ? new RegExp(
+        `(^|\\s)@(${mentionedUsers
+          .map((member) => member.full_name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .sort((a, b) => b.length - a.length)
+          .join("|")})(?=$|[\\s.,!?;:)\\]}])`,
+        "giu",
+      )
+    : null;
+
+  function renderPostText(text) {
+    const renderLinks = (plainText, keyPrefix) =>
+      plainText.split(/(\s+)/).map((textPart, index) => {
+        const isLink = /^https?:\/\/\S+$/.test(textPart);
+        return isLink ? (
+          <a
+            key={`${keyPrefix}-${index}`}
+            href={textPart}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {textPart}
+          </a>
+        ) : (
+          textPart
+        );
+      });
+
+    if (!mentionPattern) return renderLinks(text, "text");
+
+    const parts = [];
+    let textOffset = 0;
+    for (const match of text.matchAll(mentionPattern)) {
+      const matchStart = match.index;
+      const mentionStart = matchStart + match[1].length;
+      const mentionEnd = matchStart + match[0].length;
+      const user = mentionedUsers.find(
+        (member) => member.full_name.toLocaleLowerCase() === match[2].toLocaleLowerCase(),
+      );
+
+      parts.push(...renderLinks(text.slice(textOffset, matchStart), `text-${matchStart}`));
+      parts.push(match[1]);
+      parts.push(
+        <a
+          key={`mention-${mentionStart}`}
+          className={styles.postMention}
+          href={`/ProfilePage/${user.id}`}
+        >
+          @{match[2]}
+        </a>,
+      );
+      textOffset = mentionEnd;
+    }
+
+    parts.push(...renderLinks(text.slice(textOffset), `text-${textOffset}`));
+    return parts;
+  }
+
   // UPDATE POST
   async function handleUpdatePost() {
     setIsUpdating(true);
@@ -91,7 +155,14 @@ export default function Post({
       setPosts((prevPosts) =>
         prevPosts.map((prevPost) =>
           prevPost.id === postId
-            ? { ...prevPost, content: [editText], tags: editTags, postImages: finalImages }
+            ? {
+                ...prevPost,
+                content: [editText],
+                tags: editTags,
+                postImages: finalImages,
+                mentionedUserIds:
+                  editMentionedUserIds ?? prevPost.mentionedUserIds,
+              }
             : prevPost,
         ),
       );
@@ -497,21 +568,7 @@ export default function Post({
         {/* Detected links and hyperlinks it */}
         {content.map((p, i) => (
           <p key={i}>
-            {p.split(/(\s+)/).map((part, j) => {
-              const isLink = /^https?:\/\/\S+$/.test(part);
-              return isLink ? (
-                <a
-                  key={j}
-                  href={part}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {part}
-                </a>
-              ) : (
-                part
-              );
-            })}
+            {renderPostText(p)}
           </p>
         ))}
 

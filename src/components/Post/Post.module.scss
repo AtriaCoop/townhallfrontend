@@ -137,6 +137,11 @@
     }
   }
 
+  .postMention {
+    color: var(--primary);
+    font-weight: $font-weight-medium;
+  }
+
   p {
     margin-bottom: $spacing-2;
 
