@@ -1,6 +1,7 @@
 // hooks/useMentionInput.js
 import { useState, useRef } from 'react';
 import { fetchMentions } from '@/api/user';
+import { MENTION_REPLACEMENT_QUERY_REGEX } from '@/constants/userMention';
 
 export const useMentionInput = (initialValue = "", mentionChipClassName = "", maxLength = "") => {
   const [input, setInput] = useState(initialValue);
@@ -109,7 +110,7 @@ export const useMentionInput = (initialValue = "", mentionChipClassName = "", ma
     // Calculate how much text to remove (the @ symbol + the query)
     // The query is everything after the @ until the end or until a space/punctuation
     const afterAtSymbol = currentText.slice(lastAtIndex + 1);
-    const queryMatch = afterAtSymbol.match(/^([A-Za-z]*(?: [A-Za-z]*)?)/);
+    const queryMatch = afterAtSymbol.match(MENTION_REPLACEMENT_QUERY_REGEX);
     const queryLength = queryMatch ? queryMatch[0].length : 0;
     const textToRemoveLength = 1 + queryLength; // @ + query
     

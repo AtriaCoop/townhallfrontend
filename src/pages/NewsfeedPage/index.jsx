@@ -7,6 +7,7 @@ import { BASE_URL } from "@/constants/api";
 import { createPost } from "@/api/post";
 import { fetchAllEvents } from "@/api/event";
 import Post from "@/components/Post/Post";
+import PostMentionInput from "@/components/PostMentionInput/PostMentionInput";
 import PostSkeleton from "@/components/PostSkeleton/PostSkeleton";
 import EmojiPickerButton from "@/components/EmojiPickerButton/EmojiPickerButton";
 import TagCreationField from '@/components/TagCreationField/TagCreationField';
@@ -21,6 +22,11 @@ import PrivacyModal from '@/components/PrivacyModal/PrivacyModal';
 const POSTS_PER_PAGE = 10;
 const MAX_POST_LEN = 1000;
 const MAX_IMAGES = 10;
+
+function getMentionedUsers(post) {
+  const mentionedUsers = post.mentioned_users ?? [];
+  return Array.isArray(mentionedUsers) ? mentionedUsers : [mentionedUsers];
+}
 
 export default function NewsfeedPage() {
   const router = useRouter();
@@ -46,8 +52,9 @@ export default function NewsfeedPage() {
   const [tags, setTags] = useState([]);
   const [tagErrorText, setTagErrorText] = useState("");
   const [postAnonymously, setPostAnonymously] = useState(false);
+  const [mentionedUserIds, setMentionedUserIds] = useState([]);
   const postImageRef = useRef(null);
-  const textareaRef = useRef(null);
+  const postMentionInputRef = useRef(null);
   const loadTrendingTags = async () => {
     try {
       const res = await authenticatedFetch(`${BASE_URL}/post/tags/trending/?limit=10`);
@@ -155,6 +162,7 @@ export default function NewsfeedPage() {
             comments: p.comments || [],
             reactions: p.reactions || {},
             tags: p.tags || [],
+            mentionedUsers: getMentionedUsers(p),
             anonymous: !!p.anonymous,
           }));
 
@@ -213,7 +221,13 @@ export default function NewsfeedPage() {
 
     setIsPosting(true);
     try {
-      const data = await createPost({ content: postText, images: postImages, tags: tags, anonymous: postAnonymously });
+      const data = await createPost({
+        content: postText,
+        images: postImages,
+        tags,
+        anonymous: postAnonymously,
+        mentionedUserIds,
+      });
       const newPost = {
         id: data.post.id,
         userId: data.post.user.id,
@@ -226,6 +240,9 @@ export default function NewsfeedPage() {
         content: [data.post.content],
         postImages: data.post.images || [],
         tags: data.post.tags || [],
+        mentionedUsers: data.post.mentioned_users || members
+          .filter((member) => mentionedUserIds.includes(Number(member.id)))
+          .map(({ id, full_name }) => ({ id, full_name })),
         links: [],
         comments: data.post.comments || [],
         reactions: data.post.reactions || {},
@@ -245,6 +262,7 @@ export default function NewsfeedPage() {
       setPostImages([]);
       setPostError("");
       setPostAnonymously(false);
+      setMentionedUserIds([]);
       setIsComposing(false);
     } catch (err) {
       console.error(err);
@@ -267,6 +285,7 @@ export default function NewsfeedPage() {
     setTagErrorText('');
     setIsComposing(false);
     setPostAnonymously(false);
+    setMentionedUserIds([]);
   };
 
   const handleSort = (sortValue) => {
@@ -318,14 +337,14 @@ export default function NewsfeedPage() {
                 e.target.src = '/assets/ProfileImage.jpg';
               }}
             />
-            <textarea
-              ref={textareaRef}
-              className={`${styles.createPostInput} ${postText.length > MAX_POST_LEN ? styles.createPostInputError : ""}`}
-              placeholder="What's on your mind?"
+            <PostMentionInput
+              ref={postMentionInputRef}
               value={postText}
-              onChange={(e) => setPostText(e.target.value)}
+              onChange={setPostText}
+              onMentionedUserIdsChange={setMentionedUserIds}
               onFocus={handleTextareaFocus}
-              rows={isComposing ? 3 : 1}
+              expanded={isComposing}
+              maxLength={MAX_POST_LEN}
             />
           </div>
 
@@ -372,7 +391,7 @@ export default function NewsfeedPage() {
           {/* Action Bar */}
           <div className={styles.createPostActions}>
             <div className={styles.createPostToolbar}>
-              <EmojiPickerButton onSelect={(emoji) => setPostText(prev => prev + emoji)} placement="bottom" />
+              <EmojiPickerButton onSelect={(emoji) => postMentionInputRef.current?.insertText(emoji)} placement="bottom" />
               <button
                 className={styles.toolbarButton}
                 onClick={() => postImageRef.current.click()}
@@ -468,6 +487,8 @@ export default function NewsfeedPage() {
                 organization={post.organization}
                 date={post.date}
                 content={post.content}
+                mentionedUsers={post.mentionedUsers}
+                members={members}
                 isVerified={post.isVerified}
                 postImages={post.postImages}
                 links={post.links}

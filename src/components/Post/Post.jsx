@@ -6,6 +6,7 @@ import LikeModal from "@/components/LikeModal/LikeModal";
 import TagCreationField from "@/components/TagCreationField/TagCreationField";
 import Tag from "@/components/Tag/Tag";
 import { getCookie } from "@/utils/authHelpers";
+import PostMentionInput from "@/components/PostMentionInput/PostMentionInput";
 import InlineComments from "@/components/InlineComments/InlineComments";
 import ReactionPicker from "../ReactionPicker/ReactionPicker";
 import { updatePost, addPostImages, deletePostImage } from "@/api/post";
@@ -22,6 +23,8 @@ export default function Post({
   date,
   isVerified,
   content,
+  mentionedUsers = [],
+  members = [],
   postImages = [],
   links,
   comments,
@@ -46,6 +49,7 @@ export default function Post({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editText, setEditText] = useState(content.join("\n"));
+  const [editMentionedUserIds, setEditMentionedUserIds] = useState(undefined);
   const [keptImages, setKeptImages] = useState([]);
   const [newImages, setNewImages] = useState([]);
   const [showComments, setShowComments] = useState(false);
@@ -58,12 +62,91 @@ export default function Post({
 
   const isMyOwnPost = userId === currentUserId;
   const hideAuthorDetails = anonymous && !isMyOwnPost;
+  const selectedMentionUsers = mentionedUsers.filter(
+    (member) => member?.id != null && member.full_name,
+  );
+  const mentionPattern = selectedMentionUsers.length
+    ? new RegExp(
+        `(^|\\s)@(${selectedMentionUsers
+          .map((member) => member.full_name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .sort((a, b) => b.length - a.length)
+          .join("|")})(?=$|[\\s.,!?;:)\\]}])`,
+        "giu",
+      )
+    : null;
+
+  function renderPostText(text) {
+    const renderLinks = (plainText, keyPrefix) =>
+      plainText.split(/(\s+)/).map((textPart, index) => {
+        const isLink = /^https?:\/\/\S+$/.test(textPart);
+        return isLink ? (
+          <a
+            key={`${keyPrefix}-${index}`}
+            href={textPart}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {textPart}
+          </a>
+        ) : (
+          textPart
+        );
+      });
+
+    if (!mentionPattern) return renderLinks(text, "text");
+
+    const parts = [];
+    let textOffset = 0;
+    for (const match of text.matchAll(mentionPattern)) {
+      const matchStart = match.index;
+      const mentionStart = matchStart + match[1].length;
+      const mentionEnd = matchStart + match[0].length;
+      const user = selectedMentionUsers.find(
+        (member) =>
+          member.id != null &&
+          member.full_name?.toLocaleLowerCase() === match[2].toLocaleLowerCase(),
+      );
+
+      parts.push(...renderLinks(text.slice(textOffset, matchStart), `text-${matchStart}`));
+      parts.push(match[1]);
+      parts.push(
+        <a
+          key={`mention-${mentionStart}`}
+          className={styles.postMention}
+          href={`/ProfilePage/${user.id}`}
+        >
+          @{match[2]}
+        </a>,
+      );
+      textOffset = mentionEnd;
+    }
+
+    parts.push(...renderLinks(text.slice(textOffset), `text-${textOffset}`));
+    return parts;
+  }
+
   // UPDATE POST
   async function handleUpdatePost() {
     setIsUpdating(true);
     try {
-      // updatePost only deal with text edits, not image edits (due to backend setting)
-      await updatePost(postId, { content: editText, tags: editTags });
+      // Image changes are handled separately from the post update.
+      const updateResult = await updatePost(postId, {
+        content: editText,
+        tags: editTags,
+        mentionedUserIds: editMentionedUserIds,
+      });
+      const responseMentionedUsers =
+        updateResult?.post?.mentioned_users ?? updateResult?.mentioned_users;
+      const updatedMentionedUsers = Array.isArray(responseMentionedUsers)
+        ? responseMentionedUsers
+        : editMentionedUserIds === undefined
+          ? mentionedUsers
+          : editMentionedUserIds
+              .map((id) =>
+                members.find((member) => Number(member.id) === Number(id)) ||
+                mentionedUsers.find((member) => Number(member.id) === Number(id)),
+              )
+              .filter(Boolean);
 
       // delete images
       const keptIds = new Set(keptImages.map((img) => img.id));
@@ -85,7 +168,13 @@ export default function Post({
       setPosts((prevPosts) =>
         prevPosts.map((prevPost) =>
           prevPost.id === postId
-            ? { ...prevPost, content: [editText], tags: editTags, postImages: finalImages }
+            ? {
+                ...prevPost,
+                content: [editText],
+                tags: editTags,
+                postImages: finalImages,
+                mentionedUsers: updatedMentionedUsers,
+              }
             : prevPost,
         ),
       );
@@ -129,6 +218,14 @@ export default function Post({
     setShowComments((prev) => !prev);
   };
 
+  const handleEditClick = () => {
+    setEditText(content.join("\n"));
+    setEditTags([...tags]);
+    setTag("");
+    setTagErrorText("");
+    setShowEditModal(true);
+  };
+
   // Handle outside click to close edit/delete modal
   useEffect(() => {
     function handleClickOutside(e) {
@@ -150,6 +247,7 @@ export default function Post({
     if (showEditModal) {
       setKeptImages([...postImages]);
       setNewImages([]);
+      setEditMentionedUserIds(undefined);
     }
   }, [showEditModal]);
 
@@ -241,7 +339,7 @@ export default function Post({
           <div className={styles.optionsMenu} ref={optionsRef}>
             {isMyOwnPost ? (
               <>
-                <button onClick={() => setShowEditModal(true)}>Edit</button>
+                <button onClick={handleEditClick}>Edit</button>
                 <button onClick={() => setShowDeleteModal(true)}>Delete</button>
               </>
             ) : (
@@ -277,11 +375,15 @@ export default function Post({
               </div>
 
               <div className={styles.editModalBody}>
-                <textarea
+                <PostMentionInput
+                  initialValue={editText}
+                  initialMentionedUsers={mentionedUsers}
+                  value={editText}
+                  onChange={setEditText}
+                  onMentionedUserIdsChange={setEditMentionedUserIds}
                   className={styles.editTextArea}
                   placeholder="What's on your mind?"
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
+                  expanded
                 />
 
                 {/* Imge Preview in the Edit Post Modal */}
@@ -479,21 +581,7 @@ export default function Post({
         {/* Detected links and hyperlinks it */}
         {content.map((p, i) => (
           <p key={i}>
-            {p.split(/(\s+)/).map((part, j) => {
-              const isLink = /^https?:\/\/\S+$/.test(part);
-              return isLink ? (
-                <a
-                  key={j}
-                  href={part}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {part}
-                </a>
-              ) : (
-                part
-              );
-            })}
+            {renderPostText(p)}
           </p>
         ))}
 
