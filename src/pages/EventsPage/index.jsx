@@ -317,11 +317,8 @@ export default function EventsPage() {
       setEvents((prev) => [...prev, created]);
       setShowCreateModal(false);
       setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
-<<<<<<< HEAD
       openEventPostPrompt(created);
-=======
       setShowCreateSuccess(true);
->>>>>>> main
     } catch (err) {
       setCreateError(err.message || "Failed to create event.");
       console.error("Error creating event:", err);
