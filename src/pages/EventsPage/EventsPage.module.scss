@@ -688,6 +688,15 @@
 
 .eventPostComposer {
   max-width: 640px;
+  max-height: calc(100vh - #{$spacing-8});
+  overflow-y: auto;
+}
+
+.eventPostDetails {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-4;
+  margin-bottom: $spacing-4;
 }
 
 .eventPostLabel {
@@ -703,6 +712,11 @@
   min-height: 220px;
   resize: vertical;
   color: var(--text-primary);
+
+  &:read-only {
+    background-color: var(--bg-secondary);
+    cursor: default;
+  }
 }
 
 .eventPostFooter {
