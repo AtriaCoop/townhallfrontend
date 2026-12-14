@@ -17,6 +17,7 @@ export default function ProfilePage() {
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
   const [showImageModal, setShowImageModal] = useState(false);
+  const [profileTags, setProfileTags] = useState([]);
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -36,7 +37,25 @@ export default function ProfilePage() {
       }
     }
 
+    async function fetchProfileTags() {
+        try {
+            const response = await authenticatedFetch(
+                `${BASE_URL}/tags/?user_id=${id}`
+            );
+
+            if (!response.ok) {
+                throw new Error("Failed to fetch user tags");
+            }
+
+            const data = await response.json();
+            setProfileTags(data);
+        } catch (error) {
+            console.error("Error fetching profile tags:", error);
+        }
+    }    
+
     fetchProfile();
+    fetchProfileTags();
 
     try {
       const queued = sessionStorage.getItem("toastAfterNav");
@@ -234,20 +253,26 @@ export default function ProfilePage() {
 
 
           {/* Skills & Interests */}
-          {profileData.skills_interests && (
-            <div className={styles.detailSection}>
+          <div className={styles.detailSection}>
               <h3 className={styles.detailLabel}>Skills & Interests</h3>
-              {skillsInterestsTags.length > 0 ? (
-                <div className={styles.tagList} aria-label="Skills and interests">
-                  {skillsInterestsTags.map((t, idx) => (
-                    <Tag key={`${t}-${idx}`} name={t} removable={false} />
-                  ))}
-                </div>
+
+              {profileTags.length > 0 ? (
+                  <div className={styles.tagList} aria-label="Skills and interests">
+                      {profileTags.map((tag) => (
+                          <Tag
+                              key={tag.id}
+                              name={tag.name}
+                              removable={false}
+                          />
+                      ))}
+                  </div>
               ) : (
-                <p className={styles.detailContent}>{profileData.skills_interests}</p>
+                  <p className={styles.detailContent}>
+                      No skills added yet.
+                  </p>
               )}
-            </div>
-          )}
+          </div>
+
 
           {/* Networks */}
           {profileData.other_networks && (
