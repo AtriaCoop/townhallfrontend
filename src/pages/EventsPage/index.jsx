@@ -1,11 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import Icon from "@/icons/Icon";
 import { fetchAllEvents, createEvent, participateInEvent, unenrollFromEvent, updateEvent, deleteEvent } from "@/api/event";
 import { getStoredUser } from "@/utils/getStoredUser";
 import { authenticatedFetch } from "@/utils/authHelpers";
 import { BASE_URL } from "@/constants/api";
+import { EVENT_START_TIME_REGEX } from "@/constants/events";
 import styles from "./EventsPage.module.scss";
+import {EVENT_ICONS} from "@/icons/Icon";
+import {RSVP_COPY} from "@/constants/eventCopy";
 
 export default function EventsPage() {
   const router = useRouter();
@@ -18,6 +21,7 @@ export default function EventsPage() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateSuccess, setShowCreateSuccess] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [newEvent, setNewEvent] = useState({
@@ -44,6 +48,21 @@ export default function EventsPage() {
   // Delete confirmation state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
+  
+  // Toast state
+  const [toast, setToast] = useState(null);
+  const ToastIcon = toast?.type === "error" ? EVENT_ICONS.error : EVENT_ICONS.success;
+  const [pendingEventId, setPendingEventId] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
+
+  const showToast = (message, type = "success") => {
+    clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), message, type });
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+  };
+
 
   useEffect(() => {
     async function loadData() {
@@ -82,7 +101,28 @@ export default function EventsPage() {
   };
 
   const isEventAdmin = (event) => {
-    return currentUserId && event.admin?.id === currentUserId;
+    return currentUserId && String(event.admin?.id) === String(currentUserId);
+  };
+
+  const getEventStartMinutes = (time) => {
+    const match = time?.match(EVENT_START_TIME_REGEX);
+    if (!match) return Number.MAX_SAFE_INTEGER;
+
+    let hours = Number(match[1]);
+    const minutes = Number(match[2] || 0);
+    const period = match[3]?.toUpperCase();
+
+    if (minutes > 59 || (period && (hours < 1 || hours > 12)) || (!period && hours > 23)) {
+      return Number.MAX_SAFE_INTEGER;
+    }
+    if (period) hours = (hours % 12) + (period === "PM" ? 12 : 0);
+
+    return hours * 60 + minutes;
+  };
+
+  const compareEventDateTime = (a, b, dateDirection = 1) => {
+    const dateDifference = (new Date(a.date) - new Date(b.date)) * dateDirection;
+    return dateDifference || getEventStartMinutes(a.time) - getEventStartMinutes(b.time);
   };
 
   const getDateBadge = (dateString) => {
@@ -100,6 +140,13 @@ export default function EventsPage() {
     if (eventDate < today) return null;
     return null;
   };
+
+  const getTodayDateString = () => {
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${today.getFullYear()}-${month}-${day}`;
+};
 
   const formatFullDate = (dateString) => {
     const date = new Date(dateString + "T00:00:00");
@@ -128,15 +175,15 @@ export default function EventsPage() {
       case "upcoming":
         return filteredEvents
           .filter((event) => !isPastEvent(event.date))
-          .sort((a, b) => new Date(a.date) - new Date(b.date));
+          .sort((a, b) => compareEventDateTime(a, b));
       case "my":
         return filteredEvents
-          .filter((event) => event.isEnrolled && !isPastEvent(event.date))
-          .sort((a, b) => new Date(a.date) - new Date(b.date));
+          .filter((event) => isEventAdmin(event) && !isPastEvent(event.date))
+          .sort((a, b) => compareEventDateTime(a, b));
       case "past":
         return filteredEvents
           .filter((event) => isPastEvent(event.date))
-          .sort((a, b) => new Date(b.date) - new Date(a.date));
+          .sort((a, b) => compareEventDateTime(a, b, -1));
       default:
         return filteredEvents;
     }
@@ -170,34 +217,49 @@ export default function EventsPage() {
 
   // Handlers
   const handleParticipate = async (eventId) => {
+    if (pendingEventId) return;
+    const title = events.find((e) => e.id === eventId)?.title || "this event";
+    setPendingEventId(eventId);
     try {
       const updatedEvent = await participateInEvent(eventId);
       setEvents((prev) =>
-        prev.map((event) =>
-          event.id === eventId ? { ...event, ...updatedEvent } : event
-        )
+        prev.map((event) => (event.id === eventId ? { ...event, ...updatedEvent } : event))
       );
+      showToast(RSVP_COPY.toastJoined(title));
     } catch (err) {
       console.error("Error participating:", err);
+      showToast(RSVP_COPY.toastError, "error");
+    } finally {
+      setPendingEventId(null);
     }
   };
 
   const handleUnenroll = async (eventId) => {
+    if (pendingEventId) return;
+    const title = events.find((e) => e.id === eventId)?.title || "this event";
+    setPendingEventId(eventId);
     try {
       const updatedEvent = await unenrollFromEvent(eventId);
       setEvents((prev) =>
-        prev.map((event) =>
-          event.id === eventId ? { ...event, ...updatedEvent } : event
-        )
+        prev.map((event) => (event.id === eventId ? { ...event, ...updatedEvent } : event))
       );
+      showToast(RSVP_COPY.toastLeft(title));
     } catch (err) {
       console.error("Error unenrolling:", err);
+      showToast(RSVP_COPY.toastError, "error");
+    } finally {
+      setPendingEventId(null);
     }
   };
 
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     setCreateError("");
+
+    if (newEvent.date < getTodayDateString()) {
+      setCreateError("You cannot create an event in the past.");
+      return;
+    }
 
     if (!newEvent.title || !newEvent.date || !newEvent.time || !newEvent.location) {
       setCreateError("Please fill in all required fields.");
@@ -209,6 +271,7 @@ export default function EventsPage() {
       setEvents((prev) => [...prev, created]);
       setShowCreateModal(false);
       setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
+      setShowCreateSuccess(true);
     } catch (err) {
       setCreateError(err.message || "Failed to create event.");
       console.error("Error creating event:", err);
@@ -405,21 +468,28 @@ export default function EventsPage() {
             </div>
           )}
           {!isPastEvent(event.date) && (
-            event.isEnrolled ? (
-              <button
-                className={styles.unenrollButton}
-                onClick={() => handleUnenroll(event.id)}
-              >
-                Unenroll
-              </button>
-            ) : (
-              <button
-                className={styles.participateButton}
-                onClick={() => handleParticipate(event.id)}
-              >
-                Participate
-              </button>
-            )
+            <div className={styles.rsvpBlock}>
+              {event.isEnrolled ? (
+                <button
+                  className={styles.unenrollButton}
+                  disabled={pendingEventId === event.id}
+                  onClick={() => handleUnenroll(event.id)}
+                >
+                  Unenroll
+                </button>
+              ) : (
+                <button
+                  className={styles.participateButton}
+                  disabled={pendingEventId === event.id}
+                  onClick={() => handleParticipate(event.id)}
+                >
+                  Participate
+                </button>
+              )}
+              <p className={styles.rsvpHelperText}>
+                {event.isEnrolled ? RSVP_COPY.helperJoined : RSVP_COPY.helperJoin}
+              </p>
+            </div>
           )}
         </div>
       </div>
@@ -442,6 +512,7 @@ export default function EventsPage() {
         <label>Date *</label>
         <input
           type="date"
+          min={getTodayDateString()}
           value={formData.date}
           onChange={(e) => setFormData({ ...formData, date: e.target.value })}
           className={styles.createFormInput}
@@ -609,6 +680,28 @@ export default function EventsPage() {
             </div>
           )}
 
+          {showCreateSuccess && (
+            <div className={styles.eventModal} onClick={() => setShowCreateSuccess(false)}>
+              <div
+                className={styles.eventModalContent}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="event-created-title"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <h3 id="event-created-title" className={styles.modalTitle}>Event Created</h3>
+                <p className={styles.deleteConfirmText}>Your event has been created successfully.</p>
+                <button
+                  type="button"
+                  className={styles.participateButton}
+                  onClick={() => setShowCreateSuccess(false)}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Edit Event Modal */}
           {showEditModal && (
             <div className={styles.eventModal} onClick={() => setShowEditModal(false)}>
@@ -754,27 +847,34 @@ export default function EventsPage() {
                     </>
                   )}
                   {!isPastEvent(selectedEvent.date) && (
-                    selectedEvent.isEnrolled ? (
-                      <button
-                        className={styles.unenrollButton}
-                        onClick={() => {
-                          handleUnenroll(selectedEvent.id);
-                          setSelectedEvent(null);
-                        }}
-                      >
-                        Unenroll
-                      </button>
-                    ) : (
-                      <button
-                        className={styles.participateButton}
-                        onClick={() => {
-                          handleParticipate(selectedEvent.id);
-                          setSelectedEvent(null);
-                        }}
-                      >
-                        Participate
-                      </button>
-                    )
+                    <div className={`${styles.rsvpBlock} ${styles.modalRsvp}`}>
+                      {selectedEvent.isEnrolled ? (
+                        <button
+                          className={styles.unenrollButton}
+                          disabled={pendingEventId === selectedEvent.id}
+                          onClick={() => {
+                            handleUnenroll(selectedEvent.id);
+                            setSelectedEvent(null);
+                          }}
+                        >
+                          Unenroll
+                        </button>
+                      ) : (
+                        <button
+                          className={styles.participateButton}
+                          disabled={pendingEventId === selectedEvent.id}
+                          onClick={() => {
+                            handleParticipate(selectedEvent.id);
+                            setSelectedEvent(null);
+                          }}
+                        >
+                          Participate
+                        </button>
+                      )}
+                      <p className={styles.rsvpHelperText}>
+                        {selectedEvent.isEnrolled ? RSVP_COPY.helperJoined : RSVP_COPY.helperJoin}
+                      </p>
+                    </div>
                   )}
                 </div>
               </div>
@@ -782,6 +882,20 @@ export default function EventsPage() {
           )}
         </>
       )}
+      <div className={styles.toastRegion} aria-live="polite">
+        {toast && (
+          <div
+            key={toast.id}
+            className={`${styles.toast} ${
+              toast.type === "error" ? styles.toastError : styles.toastSuccess
+            }`}
+            role={toast.type === "error" ? "alert" : undefined}
+          >
+            <ToastIcon size={18} />
+            <span>{toast.message}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

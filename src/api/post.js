@@ -100,3 +100,16 @@ export async function searchGifs(query) {
 	const params = new URLSearchParams({ q: query });
 	return fetchGifs(`${BASE_URL}/gifs/search/?${params}`);
 }
+
+export async function fetchLinkPreview(url) {
+	const response = await authenticatedFetch(`${BASE_URL}/post/link-preview/?url=${encodeURIComponent(url)}`, {
+		method: "GET",
+	});
+
+	if (!response.ok) {
+		const errorText = await response.text();
+		throw new Error(`Failed to fetch link preview: ${errorText}`);
+	}
+
+	return await response.json();
+}
