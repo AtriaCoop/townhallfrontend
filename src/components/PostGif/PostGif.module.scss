@@ -1,0 +1,42 @@
+@use '@/styles/variables' as *;
+@use '@/styles/mixins' as *;
+
+.gifBox {
+  position: relative;
+  width: 100%;
+  margin-top: $spacing-4;
+}
+
+.gifMedia {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: $radius-md;
+  background-color: var(--bg-secondary);
+}
+
+// Same look as the image "x" in the composer (.removeImageButton).
+.removeGifButton {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-default);
+  border-radius: $radius-full;
+  color: var(--icon-default);
+  cursor: pointer;
+  box-shadow: $shadow-sm;
+  @include transition-colors;
+
+  &:hover {
+    background-color: $error-50;
+    border-color: $error-500;
+    color: $error-500;
+  }
+}

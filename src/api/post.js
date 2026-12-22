@@ -1,11 +1,12 @@
 import { authenticatedFetch } from '@/utils/authHelpers';
 import { BASE_URL } from '@/constants/api';
 
-export async function updatePost(postId, { content, pinned, tags = [] }) {
+export async function updatePost(postId, { content, pinned, tags = [], removeGif = false }) {
 	const formData = new FormData();
 
 	if (content !== undefined) formData.append("content", content);
 	if (pinned !== undefined) formData.append("pinned", pinned);
+	if (removeGif) formData.append("remove_gif", "true");
 
 	tags.forEach((tag) => {
 		formData.append("tags", tag);
@@ -24,10 +25,11 @@ export async function updatePost(postId, { content, pinned, tags = [] }) {
 	return await response.json();
 }
 
-export async function createPost({ content, images = [], pinned, tags = [], anonymous }) {
+export async function createPost({ content, images = [], pinned, tags = [], anonymous, gif }) {
 	const formData = new FormData();
 	formData.append("content", content)
 	images.forEach((img) => formData.append("images", img));
+	if (gif) { formData.append("gif", JSON.stringify(gif)); }
 	if (pinned) { formData.append("pinned", pinned) };
 	if (anonymous) { formData.append("anonymous", anonymous); }
 
@@ -76,4 +78,25 @@ export async function deletePostImage(postId, imageId) {
 	}
 
 	return await response.json();
+}
+
+async function fetchGifs(url) {
+	const response = await authenticatedFetch(url);
+
+	if (!response.ok) {
+		const errorText = await response.text();
+		throw new Error(`Failed to load GIFs: ${errorText}`);
+	}
+
+	const data = await response.json();
+	return data.gifs;
+}
+
+export async function fetchTrendingGifs() {
+	return fetchGifs(`${BASE_URL}/gifs/trending/`);
+}
+
+export async function searchGifs(query) {
+	const params = new URLSearchParams({ q: query });
+	return fetchGifs(`${BASE_URL}/gifs/search/?${params}`);
 }

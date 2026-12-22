@@ -41,6 +41,7 @@ import {
 	History,
 	ScrollText
 } from 'lucide-react';
+import { AiOutlineGif } from 'react-icons/ai';
 
 // If you update an alias, you must also update it in each component that uses the icon!
 export const Icons = {
@@ -86,4 +87,5 @@ export const Icons = {
 	userX: UserX,
 	history: History,
 	logs: ScrollText,
+	gif: AiOutlineGif,
 }
