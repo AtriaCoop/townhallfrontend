@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import Icon from "@/icons/Icon";
-import { fetchAllEvents, createEvent, participateInEvent, unenrollFromEvent, updateEvent, deleteEvent } from "@/api/event";
+import { fetchAllEvents, createEvent, createEventPost, updateEventPost, participateInEvent, unenrollFromEvent, updateEvent, deleteEvent } from "@/api/event";
 import { getStoredUser } from "@/utils/getStoredUser";
 import { authenticatedFetch } from "@/utils/authHelpers";
 import { BASE_URL } from "@/constants/api";
@@ -24,6 +24,11 @@ export default function EventsPage() {
   const [showCreateSuccess, setShowCreateSuccess] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [eventPostEvent, setEventPostEvent] = useState(null);
+  const [eventPostStep, setEventPostStep] = useState(null);
+  const [eventPostContent, setEventPostContent] = useState("");
+  const [eventPostError, setEventPostError] = useState("");
+  const [isSavingEventPost, setIsSavingEventPost] = useState(false);
   const [newEvent, setNewEvent] = useState({
     title: "",
     description: "",
@@ -62,6 +67,63 @@ export default function EventsPage() {
     setToast({ id: Date.now(), message, type });
     toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   };
+
+  const createEventPostDraft = (event) => {
+    const description = event.description?.trim();
+    return [
+      `Join us for ${event.title}!`,
+      description,
+      `Date: ${formatFullDate(event.date)}\nTime: ${event.time}\nLocation: ${event.location}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  };
+
+  const getCurrentEventPostContent = (event = eventPostEvent) =>
+    event?.isNew || event?.isEditing ? createEventPostDraft(event) : eventPostContent;
+
+  const getEventPayload = (event) => ({
+    title: event.title,
+    description: event.description,
+    date: event.date,
+    time: event.time,
+    location: event.location,
+  });
+
+  const openEventPostPrompt = (event) => {
+    setEventPostEvent(event);
+    setEventPostContent(createEventPostDraft(event));
+    setEventPostError("");
+    setEventPostStep("prompt");
+    setSelectedEvent(null);
+  };
+
+  const closeEventPost = () => {
+    if (isSavingEventPost) return;
+    if (eventPostEvent?.isNew && !eventPostEvent.eventCreated) {
+      setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
+    } else if (eventPostEvent?.isNew && eventPostEvent.eventCreated) {
+      showToast("Event created. You can create its post from the event details.");
+    } else if (eventPostEvent?.isEditing && eventPostEvent.eventUpdated) {
+      showToast("Event updated. You can update its post from the event details.");
+    }
+    setEventPostStep(null);
+    setEventPostEvent(null);
+    setEventPostError("");
+  };
+
+  useEffect(() => {
+    if (!eventPostStep || isSavingEventPost) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeEventPost();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [eventPostStep, isSavingEventPost, eventPostEvent]);
 
 
   useEffect(() => {
@@ -266,16 +328,122 @@ export default function EventsPage() {
       return;
     }
 
+    setShowCreateModal(false);
+    openEventPostPrompt({ ...newEvent, isNew: true, eventCreated: false });
+  };
+
+  const handleCreateEventWithoutPost = async () => {
+    if ((!eventPostEvent?.isNew && !eventPostEvent?.isEditing) || isSavingEventPost) return;
+
+    setEventPostError("");
+    setIsSavingEventPost(true);
     try {
-      const created = await createEvent(newEvent);
-      setEvents((prev) => [...prev, created]);
-      setShowCreateModal(false);
-      setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
-      setShowCreateSuccess(true);
+      if (eventPostEvent.isNew) {
+        const created = await createEvent(getEventPayload(eventPostEvent));
+        setEvents((prev) => [...prev, created]);
+        setShowCreateSuccess(true);
+      } else {
+        const updated = await updateEvent(eventPostEvent.id, getEventPayload(eventPostEvent));
+        setEvents((prev) =>
+          prev.map((event) => (event.id === eventPostEvent.id ? { ...event, ...updated } : event))
+        );
+        showToast("Event updated.");
+      }
+      setEventPostStep(null);
+      setEventPostEvent(null);
+      if (eventPostEvent.isNew) {
+        setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
+      }
     } catch (err) {
-      setCreateError(err.message || "Failed to create event.");
-      console.error("Error creating event:", err);
+      setEventPostError(
+        eventPostEvent.isNew
+          ? err.message || "Failed to create event."
+          : err.message || "Failed to update event."
+      );
+    } finally {
+      setIsSavingEventPost(false);
     }
+  };
+
+  const handleSaveEventPost = async (e) => {
+    e.preventDefault();
+    if (!eventPostEvent || isSavingEventPost) return;
+
+    const content = getCurrentEventPostContent().trim();
+    if (!content) {
+      setEventPostError("Post content is required.");
+      return;
+    }
+    if (content.length > 1000) {
+      setEventPostError("Post content must be 1,000 characters or fewer.");
+      return;
+    }
+
+    setEventPostError("");
+    setIsSavingEventPost(true);
+    let eventForPost = eventPostEvent;
+    try {
+      if (eventForPost.isNew && !eventForPost.eventCreated) {
+        const created = await createEvent(getEventPayload(eventForPost));
+        eventForPost = { ...created, isNew: true, eventCreated: true };
+        setEvents((prev) => [...prev, created]);
+        setEventPostEvent(eventForPost);
+      } else if (eventForPost.isNew) {
+        const updated = await updateEvent(eventForPost.id, getEventPayload(eventForPost));
+        eventForPost = { ...updated, isNew: true, eventCreated: true };
+        setEvents((prev) =>
+          prev.map((event) => (event.id === eventForPost.id ? { ...event, ...updated } : event))
+        );
+        setEventPostEvent(eventForPost);
+      } else if (eventForPost.isEditing && !eventForPost.eventUpdated) {
+        const updated = await updateEvent(eventForPost.id, getEventPayload(eventForPost));
+        eventForPost = { ...eventForPost, ...updated, isEditing: true, eventUpdated: true };
+        setEvents((prev) =>
+          prev.map((event) => (event.id === eventForPost.id ? { ...event, ...updated } : event))
+        );
+        setEventPostEvent(eventForPost);
+      }
+
+      const updatedEvent = eventForPost.hasPost
+        ? await updateEventPost(eventForPost.id, content)
+        : await createEventPost(eventForPost.id, content);
+      setEvents((prev) =>
+        prev.map((event) => (event.id === eventForPost.id ? { ...event, ...updatedEvent } : event))
+      );
+      setEventPostStep(null);
+      setEventPostEvent(null);
+      if (eventForPost.isNew) {
+        setNewEvent({ title: "", description: "", date: "", time: "", location: "" });
+        setShowCreateSuccess(true);
+      } else {
+        showToast(
+          eventForPost.isEditing
+            ? "Event and post updated."
+            : eventForPost.hasPost
+              ? "Event post updated."
+              : "Event post created."
+        );
+      }
+    } catch (err) {
+      setEventPostError(
+        ((eventForPost.isNew && eventForPost.eventCreated) ||
+          (eventForPost.isEditing && eventForPost.eventUpdated))
+          ? `The event was ${eventForPost.isNew ? "created" : "updated"}, but its post could not be saved: ${err.message || "Please try again."}`
+          : err.message || "Failed to save event post."
+      );
+    } finally {
+      setIsSavingEventPost(false);
+    }
+  };
+
+  const updateEventPostDetail = (field, value) => {
+    if (!eventPostEvent?.isNew && !eventPostEvent?.isEditing) return;
+    const updatedEvent = {
+      ...eventPostEvent,
+      [field]: value,
+      ...(eventPostEvent.isEditing ? { eventUpdated: false } : {}),
+    };
+    setEventPostEvent(updatedEvent);
   };
 
   const openEditModal = (event) => {
@@ -301,16 +469,20 @@ export default function EventsPage() {
       return;
     }
 
-    try {
-      const updated = await updateEvent(editEventId, editEvent);
-      setEvents((prev) =>
-        prev.map((event) => (event.id === editEventId ? { ...event, ...updated } : event))
-      );
-      setShowEditModal(false);
-    } catch (err) {
-      setEditError(err.message || "Failed to update event.");
-      console.error("Error updating event:", err);
+    const currentEvent = events.find((event) => event.id === editEventId);
+    if (!currentEvent) {
+      setEditError("The event could not be found. Please refresh and try again.");
+      return;
     }
+
+    setShowEditModal(false);
+    setEditEventId(null);
+    openEventPostPrompt({
+      ...currentEvent,
+      ...editEvent,
+      isEditing: true,
+      eventUpdated: false,
+    });
   };
 
   const openDeleteConfirm = (eventId) => {
@@ -416,6 +588,28 @@ export default function EventsPage() {
             )}
             {event.isEnrolled && (
               <span className={styles.enrolledBadge}>Enrolled</span>
+            )}
+            {event.hasPost ? (
+              <span className={`${styles.eventPostBadge} ${styles.eventPostPublished}`}>
+                Post published
+              </span>
+            ) : isStaff ? (
+              <button
+                type="button"
+                className={`${styles.eventPostBadge} ${styles.eventPostMissing} ${styles.eventPostAction}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openEventPostPrompt(event);
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                aria-label={`Create a post for ${event.title}`}
+              >
+                Not posted · Create post
+              </button>
+            ) : (
+              <span className={`${styles.eventPostBadge} ${styles.eventPostMissing}`}>
+                Not posted
+              </span>
             )}
           </div>
           <div className={styles.eventMeta}>
@@ -828,6 +1022,22 @@ export default function EventsPage() {
 
                 {/* Modal Actions */}
                 <div className={styles.modalActions}>
+                  {isStaff && !selectedEvent.hasPost && (
+                    <button
+                      className={styles.editButton}
+                      onClick={() => openEventPostPrompt(selectedEvent)}
+                    >
+                      Create post
+                    </button>
+                  )}
+                  {isEventAdmin(selectedEvent) && selectedEvent.hasPost && (
+                    <button
+                      className={styles.editButton}
+                      onClick={() => openEventPostPrompt(selectedEvent)}
+                    >
+                      Update post
+                    </button>
+                  )}
                   {isEventAdmin(selectedEvent) && (
                     <>
                       <button
@@ -878,6 +1088,250 @@ export default function EventsPage() {
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {eventPostStep && eventPostEvent && (
+            <div
+              className={styles.eventModal}
+              onClick={closeEventPost}
+            >
+              {eventPostStep === "prompt" ? (
+                <section
+                  className={styles.eventModalContent}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="event-post-prompt-title"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    className={styles.modalCloseBtn}
+                    onClick={closeEventPost}
+                    aria-label="Close"
+                  >
+                    <Icon name="close" size={20} />
+                  </button>
+                  <h3 className={styles.modalTitle} id="event-post-prompt-title">
+                    {eventPostEvent.isEditing
+                      ? eventPostEvent.hasPost
+                        ? "Update the event and its post?"
+                        : "Update the event and create a post?"
+                      : eventPostEvent.hasPost
+                      ? "Update the post for this event?"
+                      : "Create a post for this event?"}
+                  </h3>
+                  <p className={styles.eventPostHelper}>
+                    {eventPostEvent.isNew
+                      ? `Review “${eventPostEvent.title}” and choose whether to publish a post. The event will only be created after you make this choice.`
+                      : eventPostEvent.isEditing
+                      ? `Review the updated details for “${eventPostEvent.title}” and choose whether to update or create its post. The event changes will be saved after you make this choice.`
+                      : eventPostEvent.hasPost
+                      ? `The event details changed. Review and edit the updated draft before updating the post for “${eventPostEvent.title}”.`
+                      : `Share “${eventPostEvent.title}” with the community. You can review and edit the post before it is created, or do this later from the event details.`}
+                  </p>
+                  <div className={styles.eventPostActions}>
+                    <button
+                      className={styles.unenrollButton}
+                      onClick={
+                        eventPostEvent.isNew || eventPostEvent.isEditing
+                          ? handleCreateEventWithoutPost
+                          : closeEventPost
+                      }
+                      disabled={isSavingEventPost}
+                    >
+                      {eventPostEvent.isNew || eventPostEvent.isEditing
+                        ? isSavingEventPost
+                          ? eventPostEvent.isNew ? "Creating event..." : "Updating event..."
+                          : eventPostEvent.isNew ? "Create event without post" : "Update event without post"
+                        : "Not now"}
+                    </button>
+                    <button
+                      className={styles.createEventButton}
+                      onClick={() => setEventPostStep("compose")}
+                      disabled={isSavingEventPost}
+                    >
+                      {eventPostEvent.hasPost
+                        ? eventPostEvent.isEditing ? "Update event and post" : "Update post"
+                        : eventPostEvent.isEditing ? "Update event and create post" : "Create post"}
+                    </button>
+                  </div>
+                  {eventPostError && (
+                    <p className={styles.createFormError} role="alert">
+                      {eventPostError}
+                    </p>
+                  )}
+                </section>
+              ) : (
+                <form
+                  className={`${styles.eventModalContent} ${styles.eventPostComposer}`}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="event-post-composer-title"
+                  onSubmit={handleSaveEventPost}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    className={styles.modalCloseBtn}
+                    onClick={closeEventPost}
+                    aria-label="Close"
+                    type="button"
+                    disabled={isSavingEventPost}
+                  >
+                    <Icon name="close" size={20} />
+                  </button>
+                  <h3 className={styles.modalTitle} id="event-post-composer-title">
+                    {eventPostEvent.isEditing
+                      ? eventPostEvent.hasPost ? "Update event and post" : "Update event and create post"
+                      : eventPostEvent.hasPost ? "Update event post" : "Create event post"}
+                  </h3>
+                  <p className={styles.eventPostHelper}>
+                    {eventPostEvent.isNew || eventPostEvent.isEditing
+                      ? "This post preview is generated from the event details below and cannot be edited directly."
+                      : eventPostEvent.hasPost
+                      ? "The post content isn't loaded from the server, so this draft uses the latest event details. Edit it before updating the existing post."
+                      : "Edit the suggested post before sharing it with the community."}
+                  </p>
+                  {(eventPostEvent.isNew || eventPostEvent.isEditing) && (
+                    <>
+                      <p className={styles.eventPostHelper}>
+                        Event details below will be saved with the event. The post preview updates as you make changes.
+                      </p>
+                      <div className={styles.eventPostDetails}>
+                        <div className={styles.createFormGroup}>
+                          <label htmlFor="event-post-title">Event title *</label>
+                          <input
+                            id="event-post-title"
+                            type="text"
+                            className={styles.createFormInput}
+                            value={eventPostEvent.title}
+                            onChange={(e) => updateEventPostDetail("title", e.target.value)}
+                            required
+                            disabled={isSavingEventPost}
+                          />
+                        </div>
+                        <div className={styles.createFormGroup}>
+                          <label htmlFor="event-post-date">Date *</label>
+                          <input
+                            id="event-post-date"
+                            type="date"
+                            min={getTodayDateString()}
+                            className={styles.createFormInput}
+                            value={eventPostEvent.date}
+                            onChange={(e) => updateEventPostDetail("date", e.target.value)}
+                            required
+                            disabled={isSavingEventPost}
+                          />
+                        </div>
+                        <div className={styles.createFormGroup}>
+                          <label htmlFor="event-post-time">Time *</label>
+                          <input
+                            id="event-post-time"
+                            type="text"
+                            className={styles.createFormInput}
+                            placeholder="e.g. 9:00 AM - 12:00 PM"
+                            value={eventPostEvent.time}
+                            onChange={(e) => updateEventPostDetail("time", e.target.value)}
+                            required
+                            disabled={isSavingEventPost}
+                          />
+                        </div>
+                        <div className={styles.createFormGroup}>
+                          <label htmlFor="event-post-location">Location *</label>
+                          <input
+                            id="event-post-location"
+                            type="text"
+                            className={styles.createFormInput}
+                            value={eventPostEvent.location}
+                            onChange={(e) => updateEventPostDetail("location", e.target.value)}
+                            required
+                            disabled={isSavingEventPost}
+                          />
+                        </div>
+                        <div className={styles.createFormGroup}>
+                          <label htmlFor="event-post-description">Description</label>
+                          <textarea
+                            id="event-post-description"
+                            className={styles.createFormTextarea}
+                            value={eventPostEvent.description}
+                            onChange={(e) => updateEventPostDetail("description", e.target.value)}
+                            rows={3}
+                            disabled={isSavingEventPost}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <label className={styles.eventPostLabel} htmlFor="event-post-content">
+                    Post content
+                  </label>
+                  <textarea
+                    id="event-post-content"
+                    className={`${styles.createFormTextarea} ${styles.eventPostTextarea}`}
+                    value={getCurrentEventPostContent()}
+                    onChange={
+                      eventPostEvent.isNew || eventPostEvent.isEditing
+                        ? undefined
+                        : (e) => setEventPostContent(e.target.value)
+                    }
+                    aria-describedby="event-post-character-count"
+                    readOnly={eventPostEvent.isNew || eventPostEvent.isEditing}
+                    autoFocus
+                    disabled={isSavingEventPost}
+                  />
+                  <div className={styles.eventPostFooter}>
+                    <span
+                      id="event-post-character-count"
+                      className={
+                        getCurrentEventPostContent().length > 1000
+                          ? styles.eventPostCountError
+                          : styles.eventPostCount
+                      }
+                      aria-live="polite"
+                    >
+                      {getCurrentEventPostContent().length}/1000
+                    </span>
+                    <div className={styles.eventPostActions}>
+                      <button
+                        className={styles.unenrollButton}
+                        onClick={closeEventPost}
+                        type="button"
+                        disabled={isSavingEventPost}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        className={styles.createEventButton}
+                        type="submit"
+                        disabled={
+                          isSavingEventPost ||
+                          !getCurrentEventPostContent().trim() ||
+                          getCurrentEventPostContent().trim().length > 1000
+                        }
+                      >
+                        {isSavingEventPost
+                          ? eventPostEvent.hasPost
+                            ? "Updating..."
+                            : (eventPostEvent.isNew && !eventPostEvent.eventCreated) ||
+                              (eventPostEvent.isEditing && !eventPostEvent.eventUpdated)
+                              ? "Creating event and post..."
+                              : "Creating..."
+                          : eventPostEvent.hasPost
+                          ? eventPostEvent.isEditing ? "Update event and post" : "Update post"
+                          : eventPostEvent.isNew
+                            ? "Create event and post"
+                            : eventPostEvent.isEditing
+                              ? "Update event and create post"
+                              : "Create post"}
+                      </button>
+                    </div>
+                  </div>
+                  {eventPostError && (
+                    <p className={styles.createFormError} role="alert">
+                      {eventPostError}
+                    </p>
+                  )}
+                </form>
+              )}
             </div>
           )}
         </>
