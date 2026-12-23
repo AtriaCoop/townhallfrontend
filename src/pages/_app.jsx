@@ -7,10 +7,10 @@ import Layout from "@/components/Layout/Layout";
 import { PUBLIC_PAGES } from "@/constants/api";
 import useNotificationStore from "@/stores/notificationStore";
 import { authenticatedFetch } from "@/utils/authHelpers";
+import { connectSocket } from "@/utils/connectSocket";
 
 export default function App({ Component, pageProps }) {
   const BASE_URL = process.env.NEXT_PUBLIC_API_BASE || "";
-  const WS_BASE_URL = process.env.NEXT_PUBLIC_WS_BASE || "ws://127.0.0.1:8000";
   const router = useRouter();
 
   const [darkMode, setDarkMode] = useDarkMode();
@@ -100,9 +100,7 @@ export default function App({ Component, pageProps }) {
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     if (!user?.id) return;
 
-    const socket = new WebSocket(`${WS_BASE_URL}/ws/users/${user.id}/`);
-
-    socket.onmessage = (e) => {
+    const handleMessage = (e) => {
       const data = JSON.parse(e.data);
 
       if (data.type === "notification") {
@@ -120,7 +118,9 @@ export default function App({ Component, pageProps }) {
       }
     };
 
-    return () => socket.close();
+    return connectSocket(`/ws/users/${user.id}/`, (socket) => {
+      socket.onmessage = handleMessage;
+    });
   }, []);
 
   return (

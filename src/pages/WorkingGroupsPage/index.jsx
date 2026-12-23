@@ -10,6 +10,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { v4 as uuidv4 } from "uuid";
 import Icon from "@/icons/Icon";
 import { authenticatedFetch } from "@/utils/authHelpers";
+import { connectSocket } from "@/utils/connectSocket";
 import { BASE_URL } from "@/constants/api";
 import { formatGroupName } from "@/utils/formatGroupName";
 import { formatRelativeTime, formatExactTime } from "@/utils/formateDatetime";
@@ -68,10 +69,7 @@ export default function WorkingGroupsPage() {
   useEffect(() => {
     if (!activeGroup?.name || !currentUserId) return;
 
-    const socketUrl = `${process.env.NEXT_PUBLIC_WS_BASE}/ws/groups/${activeGroup.name}/`;
-    socketRef.current = new WebSocket(socketUrl);
-
-    socketRef.current.onmessage = (e) => {
+    const handleMessage = (e) => {
       const data = JSON.parse(e.data);
       // Skip own messages — already added optimistically in handleSendMessage
       if (data.sender_id === currentUserId) return;
@@ -94,12 +92,17 @@ export default function WorkingGroupsPage() {
       });
     };
 
-    socketRef.current.onclose = () => {
-      console.log(`WebSocket closed for group: ${activeGroup.name}`);
-    };
+    const closeSocket = connectSocket(`/ws/groups/${activeGroup.name}/`, (socket) => {
+      socketRef.current = socket;
+      socket.onmessage = handleMessage;
+      socket.onclose = () => {
+        console.log(`WebSocket closed for group: ${activeGroup.name}`);
+      };
+    });
 
     return () => {
-      socketRef.current?.close();
+      closeSocket();
+      socketRef.current = null;
     };
   }, [activeGroup]);
 

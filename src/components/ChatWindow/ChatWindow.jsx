@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Icon from '@/icons/Icon';
 import { authenticatedFetch } from '@/utils/authHelpers';
+import { connectSocket } from '@/utils/connectSocket';
 import { BASE_URL } from '@/constants/api';
 import MessageModal from '@/components/MessageModal/MessageModal';
 import UpdateMessageModal from '../UpdateMessageModal/UpdateMessageModal';
@@ -154,12 +155,7 @@ export default function ChatWindow({ chat, onClose }) {
       useEffect(() => {
           if (!chat?.id) return;
 
-          const socketUrl = `${process.env.NEXT_PUBLIC_WS_BASE}/ws/chats/${chat.id}/`;
-
-          const socket = new WebSocket(socketUrl);
-          socketRef.current = socket;
-
-          socket.onmessage = async (e) => {
+          const handleMessage = async (e) => {
 
               try {
                   const data = JSON.parse(e.data);
@@ -240,16 +236,17 @@ export default function ChatWindow({ chat, onClose }) {
               }
           };
 
-          socket.onerror = (event) => {
-              console.error("WebSocket error:", event);
-          };
+          const closeSocket = connectSocket(`/ws/chats/${chat.id}/`, (socket) => {
+              socketRef.current = socket;
+              socket.onmessage = handleMessage;
+              socket.onerror = (event) => {
+                  console.error("WebSocket error:", event);
+              };
+          });
 
           return () => {
-              socket.close();
-
-              if (socketRef.current === socket) {
-                  socketRef.current = null;
-              }
+              closeSocket();
+              socketRef.current = null;
           };
       }, [chat?.id, currentUserId]);
 
